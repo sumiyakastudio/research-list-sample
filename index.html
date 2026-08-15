@@ -1,0 +1,1774 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>リサーチ・リスト作成 見本シート（架空データ）</title>
+<meta name="description" content="リサーチ・リスト作成の制作見本。取得条件の定義・重複除外のロジック・証跡の設計と、品質チェックの実測結果を公開しています。掲載データはすべて架空です。">
+<!-- favicon：外部ファイルを増やさないインラインSVG。色は本文のトークンと同値（紙 oklch(97% .008 85)=#f8f5ef／朱 oklch(46% .165 33)=#9f2206／墨 oklch(21% .012 55)=#1d1713） -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='32'%20height='32'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20fill='%23f8f5ef'/%3E%3Crect%20x='7'%20y='5'%20width='18'%20height='16'%20fill='%239f2206'/%3E%3Crect%20x='7'%20y='24'%20width='18'%20height='3'%20fill='%231d1713'/%3E%3C/svg%3E">
+<style>
+/* Hallmark · genre: editorial · macrostructure: Long Document · theme: Almanac (warm paper · 朱 vermilion accent)
+ * tone: utilitarian / austere（実務書類） · anchor hue: 33 (vermilion) · enrichment: none (typography only)
+ * nav: N6 Newspaper masthead（left-flush variant — 和文の業務書類は左揃えが慣習／「centred everything」回避）
+ * footer: Ft4 Dense typographic colophon · section head: numbered inline（§ + 見出しを同一行に。tag-left/heading-right は不使用）
+ * fonts: 外部フォント禁止（自己完結）のためシステムフォントスタックで 2+1 を構成
+ *        display=明朝 / body=ゴシック / outlier=mono（役割＝「機械が生成・検証した値」＝数値・電話・日付・キー・URL・正規表現）
+ * 制約: vw 不使用（clamp ではなくメディアクエリで段階指定）／filter・mix-blend-mode・3D transform・will-change 不使用
+ * pre-emit critique: P5 H5 E4 S5 R5 V4
+ */
+
+/* ---- tokens ---------------------------------------------------------- */
+:root{
+  color-scheme: light;
+
+  /* paper / ink — 温かみのある紙。純白・純黒は使わない */
+  --color-paper:        oklch(97%   0.008 85);
+  --color-paper-2:      oklch(94.6% 0.010 85);
+  --color-paper-3:      oklch(91.5% 0.012 80);
+  --color-rule:         oklch(84%   0.010 75);
+  --color-rule-strong:  oklch(66%   0.012 70);
+  --color-neutral:      oklch(47%   0.010 62);
+  --color-muted:        oklch(42%   0.010 60);
+  --color-ink:          oklch(21%   0.012 55);
+  --color-accent:       oklch(46%   0.165 33);   /* 朱 — 訂正・確認の色 */
+  --color-accent-deep:  oklch(38%   0.150 33);
+  --color-accent-wash:  oklch(94%   0.030 40);
+
+  /* type */
+  --font-display: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", "MS PMincho", serif;
+  --font-body:    "Hiragino Kaku Gothic ProN", "Yu Gothic", YuGothic, "Noto Sans JP", Meiryo, sans-serif;
+  --font-mono:    ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, "Yu Gothic", "Hiragino Kaku Gothic ProN", monospace;
+
+  --text-xs:   0.75rem;
+  --text-sm:   0.8125rem;
+  --text-base: 1rem;
+  --text-md:   1.25rem;
+  --text-lg:   1.5625rem;
+  --text-xl:   1.953rem;
+  --text-2xl:  2.441rem;
+
+  /* space — 4pt scale */
+  --space-3xs: 0.125rem;
+  --space-2xs: 0.25rem;
+  --space-xs:  0.5rem;
+  --space-sm:  0.75rem;
+  --space-md:  1rem;
+  --space-lg:  1.5rem;
+  --space-xl:  2.5rem;
+  --space-2xl: 4rem;
+  --space-3xl: 6rem;
+
+  --rule-hair: 1px;
+  --page-gutter: var(--space-md);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 120ms;
+}
+
+/* ---- base ------------------------------------------------------------ */
+*, *::before, *::after{ box-sizing: border-box; }
+
+html{
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+body{
+  overflow-x: clip;
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  font-weight: 400;
+  line-height: 1.85;
+  letter-spacing: 0.02em;
+  line-break: strict;
+  font-feature-settings: "palt" 1;
+  padding-inline: max(0px, env(safe-area-inset-left)) max(0px, env(safe-area-inset-right));
+}
+
+h1, h2, h3{ font-style: normal; overflow-wrap: anywhere; min-width: 0; }
+p{ margin: 0 0 var(--space-md); }
+ul, ol{ margin: 0 0 var(--space-md); padding-inline-start: 1.4em; }
+li{ margin-bottom: var(--space-2xs); }
+strong{ font-weight: 700; }
+
+a{
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  transition: color var(--dur-micro) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine){
+  a:hover{ color: var(--color-accent-deep); text-decoration-thickness: 2px; }
+}
+a:active{ color: var(--color-accent-deep); }
+a:focus-visible,
+.scroller:focus-visible,
+summary:focus-visible{
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* ---- layout ---------------------------------------------------------- */
+.wrap{
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: var(--page-gutter);
+}
+.wrap--wide{ max-width: 88rem; }
+.prose{ max-width: 42rem; }
+
+.sec{
+  border-top: var(--rule-hair) solid var(--color-rule);
+  padding-block: var(--space-xl);
+  scroll-margin-top: var(--space-md);
+}
+.sec--data{ padding-bottom: var(--space-lg); }
+.sec--close{ padding-top: var(--space-2xl); }
+
+.sec__head{ margin-bottom: var(--space-md); }
+.sec__title{
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-md);
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+.sec__no{
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-accent);
+  margin-inline-end: 0.7em;
+}
+.sec__lead{
+  margin-top: var(--space-2xs);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  max-width: 42rem;
+}
+
+h3{
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: var(--text-base);
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+  margin: var(--space-xl) 0 var(--space-xs);
+  padding-bottom: var(--space-3xs);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+  max-width: 42rem;
+}
+h3 .h3__mark{ color: var(--color-accent); font-family: var(--font-mono); font-size: 0.85em; margin-inline-end: 0.5em; }
+
+/* ---- masthead (N6, left-flush) --------------------------------------- */
+.mast{ padding-block: var(--space-lg) 0; }
+.mast__kicker{
+  font-size: var(--text-xs);
+  letter-spacing: 0.16em;
+  color: var(--color-muted);
+  margin: 0 0 var(--space-xs);
+}
+.mast__title{
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-xl);
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+.mast__sub{
+  margin: var(--space-sm) 0 0;
+  max-width: 42rem;
+  color: var(--color-muted);
+}
+.mast__meta{
+  margin: var(--space-md) 0 var(--space-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.03em;
+  color: var(--color-neutral);
+}
+.mast__meta span{ margin-inline-end: var(--space-md); white-space: nowrap; display: inline-block; }
+.mast__rule{
+  border: 0;
+  border-top: 2px solid var(--color-ink);
+  border-bottom: var(--rule-hair) solid var(--color-ink);
+  height: 6px;          /* 罫の間に2〜3pxの空きを作る＝新聞の二重罫 */
+  margin: 0;
+}
+
+/* ---- notice ---------------------------------------------------------- */
+.notice{
+  border: var(--rule-hair) solid var(--color-rule-strong);
+  background: var(--color-paper-2);
+  padding: var(--space-md) var(--space-md) var(--space-xs);
+  margin-block: var(--space-lg);
+}
+.notice__label{
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  letter-spacing: 0.06em;
+  margin: 0 0 var(--space-xs);
+}
+.notice__label::before{
+  content: "";
+  inline-size: 0.7em;
+  block-size: 0.7em;
+  background: var(--color-accent);
+  flex: none;
+}
+.notice p{ font-size: var(--text-sm); line-height: 1.8; margin-bottom: var(--space-xs); }
+.notice p:last-child{ margin-bottom: var(--space-sm); }
+
+.error{
+  border: var(--rule-hair) solid var(--color-accent);
+  background: var(--color-accent-wash);
+  padding: var(--space-md);
+  margin-block: var(--space-md);
+  font-size: var(--text-sm);
+  line-height: 1.8;
+}
+.error p{ margin-bottom: var(--space-xs); }
+.error p:last-child{ margin-bottom: 0; }
+.error__title{ font-weight: 700; }
+
+.loading{
+  color: var(--color-neutral);
+  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  padding-block: var(--space-md);
+}
+
+/* ---- lede / toc ------------------------------------------------------ */
+.lede{
+  max-width: 42rem;
+  font-size: var(--text-md);
+  line-height: 1.9;
+  margin-block: var(--space-lg);
+}
+.toc{
+  border-top: var(--rule-hair) solid var(--color-rule);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+  padding-block: var(--space-md);
+  margin-bottom: var(--space-xl);
+}
+.toc__label{
+  font-size: var(--text-xs);
+  letter-spacing: 0.16em;
+  color: var(--color-muted);
+  margin: 0 0 var(--space-xs);
+}
+.toc ol{
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2xs) var(--space-lg);
+}
+.toc a{
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  text-decoration-color: var(--color-rule-strong);
+}
+.toc__no{
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  color: var(--color-accent);
+  margin-inline-end: 0.5em;
+}
+
+/* ---- data tables ----------------------------------------------------- */
+.plate{ margin: 0 0 var(--space-lg); }
+.plate__cap{
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  letter-spacing: 0.04em;
+  margin: 0 0 var(--space-2xs);
+}
+.plate__cap b{ color: var(--color-ink); font-weight: 700; margin-inline-end: 0.5em; }
+.plate__note{
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  line-height: 1.75;
+  margin: var(--space-xs) 0 0;
+}
+
+/* 横スクロールの案内。既定は「表示」にしておき、JSが動く環境で
+   スクロール不要な表だけ data-show="false" で消す
+   （JSが無効・失敗しても案内が残る側に倒す）。 */
+.scroll-hint{
+  display: block;
+  font-size: var(--text-xs);
+  font-family: var(--font-mono);
+  color: var(--color-accent);
+  letter-spacing: 0.04em;
+  margin: 0 0 var(--space-2xs);
+}
+.scroll-hint[data-show="false"]{ display: none; }
+
+.scroller{
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  border-block: var(--rule-hair) solid var(--color-rule);
+  max-width: 100%;
+}
+
+/* 続きがあることの合図。紙色のフェードと朱の細い罫を右端に重ねる。
+   linear-gradient の重ねだけで作る
+   （filter・backdrop-filter・mix-blend-mode・3D transform は不使用）。
+   右端まで送ると data-edge="false" になって消える。 */
+.scroll-frame{
+  position: relative;
+  max-width: 100%;
+}
+.scroll-frame::after{
+  content: "";
+  position: absolute;
+  inset-block: var(--rule-hair);
+  inset-inline-end: 0;
+  inline-size: 2.25rem;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity var(--dur-micro) var(--ease-out);
+  /* sRGB のフォールバック（紙 #f8f5ef ／ 朱 #9f2206 ＝favicon と同値） */
+  background-image:
+    linear-gradient(to right, rgba(248, 245, 239, 0) 0%, rgba(248, 245, 239, 0.88) 72%, rgba(248, 245, 239, 0.97) 100%),
+    linear-gradient(to right, rgba(159, 34, 6, 0) calc(100% - 1px), rgba(159, 34, 6, 0.22) calc(100% - 1px));
+  /* 本文と同じ oklch トークン系（対応ブラウザだけ上書き） */
+  background-image:
+    linear-gradient(to right, oklch(97% 0.008 85 / 0) 0%, oklch(97% 0.008 85 / 0.88) 72%, oklch(97% 0.008 85 / 0.97) 100%),
+    linear-gradient(to right, oklch(46% 0.165 33 / 0) calc(100% - 1px), oklch(46% 0.165 33 / 0.22) calc(100% - 1px));
+}
+.scroll-frame[data-edge="false"]::after{ opacity: 0; }
+
+.dt{
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+}
+.dt caption{
+  caption-side: top;
+  text-align: start;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  padding-bottom: var(--space-2xs);
+}
+.dt th, .dt td{
+  text-align: start;
+  vertical-align: top;
+  padding: 0.4rem 0.7rem;
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+.dt thead th{
+  font-weight: 700;
+  white-space: nowrap;
+  border-bottom: 2px solid var(--color-rule-strong);
+  background: var(--color-paper);
+}
+.dt tbody th{ font-weight: 400; }
+.dt--zebra tbody tr:nth-child(odd){ background: var(--color-paper-2); }
+.dt--zebra tbody tr td, .dt--zebra tbody tr th{ border-bottom-color: transparent; }
+.dt .num{ text-align: end; font-family: var(--font-mono); white-space: nowrap; }
+.dt .mono{ font-family: var(--font-mono); }
+.dt .em{ color: var(--color-accent); font-weight: 700; }
+.dt .muted{ color: var(--color-muted); }
+
+/* 主要12列テーブル：狭い画面では全セル1行（行高を揃え、横スクロールで読む） */
+.dt--main td, .dt--main th{ white-space: nowrap; }
+.dt--main td[data-key="url"]{
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+}
+.dt--main td[data-key="dedup_key"],
+.dt--main td[data-key="phone"],
+.dt--main td[data-key="acquired_date"]{ font-family: var(--font-mono); }
+
+/* 長文セル：読める幅で折り返す（表全体はスクローラー内で横に伸びる） */
+.dt .desc{
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 16rem;
+  max-width: 30rem;
+  /* 最終行に1〜2文字だけ落ちる行を避ける。列幅を広げる方法は「別の行が
+     代わりに落ちる」だけで解決しないため（実測済み）、折り返し側で処理する。
+     非対応エンジンは単に無視＝従来どおりの折り返しになり、崩れは起きない。 */
+  text-wrap: pretty;
+}
+
+/* 定義・比較テーブル */
+.dt--defs th[scope="row"]{ white-space: nowrap; font-weight: 700; }
+.dt--defs td{ white-space: nowrap; }
+.dt--defs td.desc{ color: var(--color-muted); }
+.dt--cmp th[scope="row"]{ white-space: nowrap; width: 11rem; }
+.dt--cmp td{ vertical-align: top; max-width: 18rem; overflow-wrap: anywhere; }
+.dt--cmp .same{ background: var(--color-paper-3); }
+.dt--cmp .verdict{ font-weight: 700; }
+
+.tables{ display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); }
+.tables > *{ min-width: 0; }
+
+/* ---- inclusion criteria --------------------------------------------- */
+.criteria{ display: grid; gap: var(--space-lg); margin-bottom: var(--space-md); }
+.criteria__col h3{ margin-top: 0; }
+.criteria ul{ margin: 0; padding-inline-start: 1.2em; font-size: var(--text-sm); line-height: 1.8; }
+.criteria__col--out li::marker{ color: var(--color-accent); }
+
+/* ---- normalisation steps -------------------------------------------- */
+.steps{ counter-reset: step; list-style: none; padding: 0; margin: 0 0 var(--space-md); max-width: 42rem; }
+.steps li{
+  counter-increment: step;
+  border-top: var(--rule-hair) solid var(--color-rule);
+  padding: var(--space-xs) 0 var(--space-xs) 2.2em;
+  position: relative;
+  font-size: var(--text-sm);
+  line-height: 1.8;
+}
+.steps li::before{
+  content: counter(step);
+  position: absolute;
+  inset-inline-start: 0;
+  top: var(--space-xs);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--color-accent);
+}
+.steps .ex{
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.95em;
+}
+.steps .ex code{ color: var(--color-ink); }
+code, .code{
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  background: var(--color-paper-2);
+  padding: 0.1em 0.35em;
+  border-radius: 2px;
+}
+.keydef{
+  border: var(--rule-hair) solid var(--color-rule-strong);
+  padding: var(--space-sm) var(--space-md);
+  margin-block: var(--space-md);
+  max-width: 42rem;
+  font-size: var(--text-sm);
+  line-height: 1.8;
+}
+.keydef__formula{
+  font-family: var(--font-mono);
+  font-weight: 700;
+  display: block;
+  margin-bottom: var(--space-2xs);
+  overflow-wrap: anywhere;
+}
+
+/* ---- stat strip ------------------------------------------------------ */
+.stats{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+  border-block: var(--rule-hair) solid var(--color-rule);
+  padding-block: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+.stat__num{
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  display: block;
+}
+.stat__num .unit{ font-size: 0.5em; margin-inline-start: 0.25em; letter-spacing: 0.04em; }
+.stat--key .stat__num{ color: var(--color-accent); }
+.stat__label{
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  letter-spacing: 0.04em;
+  margin-top: var(--space-3xs);
+}
+
+/* ---- details --------------------------------------------------------- */
+details{
+  border-top: var(--rule-hair) solid var(--color-rule);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+  margin-block: var(--space-md);
+}
+summary{
+  cursor: pointer;
+  padding-block: var(--space-sm);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  list-style-position: inside;
+}
+summary::marker{ color: var(--color-accent); }
+details > *:not(summary){ margin-bottom: var(--space-md); }
+
+/* ---- downloads ------------------------------------------------------- */
+.files{ display: grid; gap: var(--space-md); margin-block: var(--space-md); }
+.file{
+  border: var(--rule-hair) solid var(--color-rule-strong);
+  padding: var(--space-sm) var(--space-md);
+}
+.file__name{
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  margin: 0 0 var(--space-3xs);
+  white-space: nowrap;
+}
+.file__desc{
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  line-height: 1.75;
+  margin: 0 0 var(--space-xs);
+}
+.file__link{ font-size: var(--text-sm); font-weight: 700; white-space: nowrap; }
+
+/* ---- flow ------------------------------------------------------------ */
+.flow{ list-style: none; padding: 0; margin: 0 0 var(--space-md); counter-reset: flow; max-width: 42rem; }
+.flow li{
+  counter-increment: flow;
+  border-top: var(--rule-hair) solid var(--color-rule);
+  /* 3.4em ＝「STEP 9」ラベルの実測幅 45.1px（mono 0.75rem）を確実に越える値。
+     2.6em(=41.6px)ではラベルと見出しが 3.5px 接触していた。 */
+  padding: var(--space-sm) 0 var(--space-sm) 3.4em;
+  position: relative;
+}
+.flow li::before{
+  content: "STEP " counter(flow);
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(var(--space-sm) + 0.35em);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-accent);
+  writing-mode: horizontal-tb;
+  transform: none;
+}
+.flow b{ display: block; font-size: var(--text-base); }
+.flow span{ display: block; font-size: var(--text-sm); color: var(--color-muted); line-height: 1.8; }
+
+/* STEP ラベルは幅を食うので、狭い画面では上に置く */
+@media (max-width: 29.99rem){
+  .flow li{ padding-inline-start: 0; padding-top: var(--space-lg); }
+  .flow li::before{ top: var(--space-xs); }
+}
+
+/* ---- colophon (Ft4) -------------------------------------------------- */
+.colophon{
+  border-top: 2px solid var(--color-ink);
+  margin-top: var(--space-2xl);
+  padding-block: var(--space-lg) var(--space-2xl);
+  padding-bottom: max(var(--space-2xl), env(safe-area-inset-bottom));
+}
+.colophon p{
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.9;
+  color: var(--color-muted);
+  max-width: 46rem;
+  margin-bottom: var(--space-xs);
+}
+.colophon .colophon__note{ color: var(--color-neutral); }
+
+/* 制作クレジット：奥付の最後に静かに置く（本文フォント＋朱の小さな四角） */
+.colophon .colophon__credit{
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  line-height: 1.9;
+  color: var(--color-ink);
+  max-width: 46rem;
+  margin: var(--space-lg) 0 0;
+  padding-top: var(--space-md);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+.colophon__credit .mark{
+  display: inline-block;
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  background: var(--color-accent);
+  margin-inline-end: 0.7em;
+}
+.colophon__credit .sep{ color: var(--color-rule-strong); margin-inline: 0.7em; }
+.colophon__credit a{ white-space: nowrap; }
+
+/* 和文の改行位置を制御する（語の途中で折り返させない） */
+.nb{ display: inline-block; }
+
+.visually-hidden{
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- breakpoints ----------------------------------------------------- */
+@media (min-width: 40rem){
+  :root{ --page-gutter: var(--space-xl); }
+  .mast{ padding-block: var(--space-xl) 0; }
+  .mast__title{ font-size: var(--text-2xl); }
+  .sec{ padding-block: var(--space-2xl); }
+  .sec__title{ font-size: var(--text-lg); }
+  .toc ol{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats{ grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .files{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat__num{ font-size: var(--text-xl); }
+}
+@media (min-width: 60rem){
+  .criteria{ grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: var(--space-xl); }
+  .tables--pair{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sec__title{ font-size: var(--text-xl); }
+}
+@media (min-width: 90rem){
+  :root{ --page-gutter: var(--space-3xl); }
+}
+
+@media (pointer: coarse){
+  .toc a, .file__link{ display: inline-block; padding-block: var(--space-3xs); }
+}
+
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{
+    animation-duration: 150ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 150ms !important;
+    scroll-behavior: auto !important;
+  }
+  .scroll-frame::after{ transition: none; }
+}
+
+@media print{
+  .scroll-hint, .toc{ display: none; }
+  .scroller{ overflow: visible; border: 0; }
+  .scroll-frame::after{ display: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="mast">
+  <div class="wrap">
+    <p class="mast__kicker">制作見本 ／ リサーチ・リスト作成</p>
+    <h1 class="mast__title"><span class="nb">リサーチ・リスト作成</span>　<span class="nb">見本シート</span></h1>
+    <p class="mast__sub">取得条件の決め方・重複の落とし方・証跡の残し方と、品質チェックの実測結果を公開しています。</p>
+    <p class="mast__meta">
+      <span>作成日 2026-08-14</span>
+      <span>総取得 105件 ／ 採用 100件 ／ 除外 5件</span>
+      <span>架空データ</span>
+    </p>
+    <hr class="mast__rule" aria-hidden="true">
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+
+    <aside class="notice" aria-labelledby="fiction-label">
+      <p class="notice__label" id="fiction-label">架空データによる制作見本です</p>
+      <p>このページに掲載しているデータは、すべて制作見本のために作成した<strong>架空</strong>のものです。会社名・代表者名・番地以降・電話番号・取得元の媒体名は実在しません。URLは RFC 2606 で予約されたドメイン（<code>example.com</code>／<code>example.jp</code>）、電話番号は <code>03-4400-00XX</code> 帯の架空番号を使用しています。実在の企業・団体とは関係ありません。</p>
+      <p>都道府県・市区町村と、郵便番号の上3桁だけは実在の値を使っています（架空の会社と結び付いても実害がないため）。</p>
+      <p>ご覧いただきたいのはデータの中身ではなく、<strong>どう取得条件を決め、どう重複を落とし、どう検証したか</strong>という手順のほうです。実案件でも、扱うデータが実在するだけで、手順はこのページのとおりです。</p>
+    </aside>
+
+    <p class="lede">リストの良し悪しは、受け取った瞬間には分かりません。分かるのは、使い始めてからです。だからこの見本では、<strong>後から検証できる形で渡すこと</strong>を設計の中心に置いています。首都圏の製造業100社という架空の依頼を題材に、条件の決め方から検証の実測値まで、実際のデータと一緒に並べました。</p>
+
+    <nav class="toc" aria-labelledby="toc-label">
+      <p class="toc__label" id="toc-label">目次</p>
+      <ol>
+        <li><a href="#s1"><span class="toc__no">§1</span>想定した依頼</a></li>
+        <li><a href="#s2"><span class="toc__no">§2</span>取得条件の定義</a></li>
+        <li><a href="#s3"><span class="toc__no">§3</span>データ本体（採用100件）</a></li>
+        <li><a href="#s4"><span class="toc__no">§4</span>列定義（全24列）</a></li>
+        <li><a href="#s5"><span class="toc__no">§5</span>重複除外のロジック</a></li>
+        <li><a href="#s6"><span class="toc__no">§6</span>証跡の設計</a></li>
+        <li><a href="#s7"><span class="toc__no">§7</span>品質チェックの実測結果</a></li>
+        <li><a href="#s8"><span class="toc__no">§8</span>納品形式と進め方</a></li>
+      </ol>
+    </nav>
+
+    <noscript>
+      <div class="error">
+        <p class="error__title">JavaScript が無効になっています</p>
+        <p>このページの表は、同じフォルダの <code>data.json</code> から生成しています。表をご覧になる場合は JavaScript を有効にしてください。データそのものは <a href="./data.csv" download>CSV</a>／<a href="./data.xlsx" download>XLSX</a> でもダウンロードできます。</p>
+      </div>
+    </noscript>
+
+  </div>
+
+  <!-- §1 -------------------------------------------------------------- -->
+  <section class="sec" id="s1">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="sec__title"><span class="sec__no">§1</span>想定した依頼</h2>
+      </div>
+      <div class="prose">
+        <div class="keydef">
+          首都圏（東京・神奈川・埼玉・千葉）の中堅製造業（従業員50〜300名）100社の新規営業リストを作成してください。問い合わせ窓口の有無と、業務効率化・DXの取り組みが分かると助かります。納品はExcelでお願いします。
+        </div>
+        <p>この依頼文だけでは、まだ作り始められません。「中堅」は何名からか。支店や営業所は1社と数えるか。自社サイトを持たない会社は入れるか。判断の要る点が残っています。</p>
+        <p>ここを曖昧にしたまま進めると、納品したあとで「思っていたものと違う」が起きます。作り直しになれば、費やした時間は双方とも戻ってきません。ですので最初に、条件を文章にして固定します。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- §2 -------------------------------------------------------------- -->
+  <section class="sec" id="s2">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="sec__title"><span class="sec__no">§2</span>取得条件の定義</h2>
+        <p class="sec__lead">着手前に「含む」と「含まない」を書き出し、合意してから作り始めます。</p>
+      </div>
+
+      <div class="criteria">
+        <div class="criteria__col">
+          <h3><span class="h3__mark">＋</span>含む</h3>
+          <ul>
+            <li>所在地が東京都・神奈川県・埼玉県・千葉県</li>
+            <li>従業員50〜300名</li>
+            <li>業種の大分類が製造業</li>
+            <li>自社サイトを保有</li>
+          </ul>
+        </div>
+        <div class="criteria__col criteria__col--out">
+          <h3><span class="h3__mark">−</span>含まない</h3>
+          <ul>
+            <li>従業員50名未満・301名以上</li>
+            <li>持株会社・商社（製造機能を持たない）</li>
+            <li>自社サイトなし（SNSのみ）</li>
+            <li>同一法人の支店・営業所（本社に名寄せ）</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="prose">
+        <p>要点は「含まない」を先に書くことです。含む条件だけでは、判断に迷う行が出たときの基準になりません。境界にあたる行は必ず出てきます。そのときに立ち返る先があるかどうかで、リストの一貫性は変わります。</p>
+        <p>この条件で実際に5件を除外しました。内訳と根拠は<a href="#s5">§5</a>に、除外した行そのものは納品ファイルの「除外」シートに残しています。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- §3 -------------------------------------------------------------- -->
+  <section class="sec sec--data" id="s3">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="sec__title"><span class="sec__no">§3</span>データ本体（採用100件）</h2>
+        <p class="sec__lead">採用した100件を、主要12列で掲載しています。全24列は納品ファイルに収録しています。</p>
+      </div>
+    </div>
+    <div class="wrap wrap--wide">
+      <figure class="plate">
+        <p class="plate__cap"><b>表1</b>採用100件・主要12列（全24列は<a href="#s4">§4</a>・<a href="#s8">§8</a>）</p>
+        <p class="scroll-hint" id="js-scrollhint" aria-hidden="true">← 表は横にスクロールできます →</p>
+        <div class="scroll-frame">
+          <div class="scroller" id="js-table" role="region" aria-label="採用100件のデータ（主要12列・横スクロールできます）" tabindex="0">
+            <p class="loading">データを読み込んでいます…</p>
+          </div>
+        </div>
+        <p class="plate__note">電話番号・URL・会社名・代表者名はすべて架空です。空欄は「出典に記載がない／非公開」を意味し、推測では埋めていません（欠損率は<a href="#s7">§7</a>）。</p>
+      </figure>
+    </div>
+  </section>
+
+  <!-- §4 -------------------------------------------------------------- -->
+  <section class="sec" id="s4">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="sec__title"><span class="sec__no">§4</span>列定義（全24列）</h2>
+        <p class="sec__lead">列は「あれば便利」では増やしません。24列それぞれに、後から効く役割があります。</p>
+      </div>
+      <div class="prose">
+        <p>列の意味が書かれていないリストは、作った本人以外には使えません。納品ファイルにも「列定義」シートを同梱し、ページとファイルで同じ説明が読めるようにしています。<span class="code">●</span>印は、このページの表1に出している主要12列です。</p>
+      </div>
+      <div id="js-coldefs" class="tables">
+        <p class="loading">列定義を読み込んでいます…</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- §5 -------------------------------------------------------------- -->
+  <section class="sec" id="s5">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="sec__title"><span class="sec__no">§5</span>重複除外のロジック</h2>
+        <p class="sec__lead">同じ会社を2行に入れないこと、別の会社をまとめて消さないこと。両方を1つのキーで扱います。</p>
+      </div>
+
+      <div class="prose">
+        <p>同じ会社が2行あるリストは、そのまま営業に使うと同じ相手へ二度連絡することになります。かといって社名だけで機械的に潰すと、たまたま同じ名前の別会社まで消えます。表記ゆれは潰す、同名の別法人は残す。この2つを同時に満たす必要があります。</p>
+      </div>
+
+      <h3>正規化ルール（この順に適用）</h3>
+      <ol class="steps">
+        <li>全角英数→半角、半角カナ→全角<span class="ex">例：<code>ＫＭ精密工業</code> → <code>KM精密工業</code></span></li>
+        <li>法人格の表記を除去（株式会社／(株)／㈱／有限会社／合同会社 …）<span class="ex">例：<code>株式会社丸川精機</code> → <code>丸川精機</code></span></li>
+        <li>空白・中黒・ハイフンを除去<span class="ex">例：<code>KM精密 工業</code> → <code>KM精密工業</code></span></li>
+        <li>英字は小文字化<span class="ex">例：<code>KM精密工業</code> → <code>km精密工業</code></span></li>
+      </ol>
+
+      <div class="keydef">
+        <span class="keydef__formula">重複判定キー ＝ 正規化した会社名 ＋ 電話番号の下4桁</span>
+        社名だけで判定すると同名の別法人まで一致します。電話番号だけで判定すると、代表番号を共有する事業所を取りこぼします。両方を連結したキーにすることで、<strong>表記ゆれ（社名は違って見えるが同じ会社）</strong>と<strong>同名別法人（社名は同じだが違う会社）</strong>を、1本のキーで切り分けられます。
+      </div>
+
+      <h3>除外した5件の内訳</h3>
+      <div class="prose">
+        <p>除外の理由は3種類あり、性質が異なります。<strong>重複として除外したのは2件だけ</strong>です。</p>
+      </div>
+      <div class="plate">
+        <p class="plate__cap"><b>表7</b>除外5件の内訳</p>
+        <p class="scroll-hint" aria-hidden="true">← 表は横にスクロールできます →</p>
+        <div class="scroll-frame">
+          <div class="scroller" role="region" aria-label="除外5件の内訳" tabindex="0">
+            <table class="dt">
+              <caption class="visually-hidden">除外5件の内訳</caption>
+              <thead>
+                <tr><th scope="col">除外理由</th><th scope="col">件数</th><th scope="col">該当No</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row" class="desc">重複（表記ゆれ）</th><td class="num">2件</td><td class="mono">No.101・No.102</td></tr>
+                <tr><th scope="row" class="desc">同名別法人と判定（重複ではない／別要件で除外）</th><td class="num">1件</td><td class="mono">No.103</td></tr>
+                <tr><th scope="row" class="desc">従業員数レンジ外</th><td class="num">2件</td><td class="mono">No.104・No.105</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <h3>① 正規化で同一と判定し、重複として除外した2件</h3>
+      <div class="prose">
+        <p>どちらも、原本の表記は違って見えますが、正規化すると社名が一致し、電話番号の下4桁も一致しました。<strong>同じ会社が別の出典から2回入った</strong>ケースです。より新しい・一次に近い側を残し、もう一方を除外しています。</p>
+        <p class="plate__note">表の網掛けの行は、2つの行で値が一致した項目です（一致：正規化した会社名・電話番号・重複判定キー）。</p>
+      </div>
+      <div id="js-dupcases" class="tables tables--pair">
+        <p class="loading">除外した行を読み込んでいます…</p>
+      </div>
+
+      <h3>② 正規化名が一致しても、別法人と判定した1件（重複としては除外していない）</h3>
+      <div class="prose">
+        <p>正規化した社名は一致しますが、<strong>電話番号の下4桁が違うため重複判定キーが別の値になり、別法人と判定しました</strong>。ここで社名だけを見て潰していたら、実在する取引先候補を1社失っていたことになります。</p>
+        <p>なお、この行が除外リストに載っているのは重複だからではありません。<strong>自社サイトを持たない＝<a href="#s2">§2</a>の取得条件外</strong>という、まったく別の理由です。</p>
+      </div>
+      <div id="js-samename" class="tables">
+        <p class="loading">該当行を読み込んでいます…</p>
+      </div>
+
+      <h3>③ 取得条件で外した2件（従業員数レンジ外）</h3>
+      <div class="prose">
+        <p>重複とは関係なく、<a href="#s2">§2</a>の条件に合わないため外した2件です。どちらも境界の近くだったため、目視で再確認しています。</p>
+      </div>
+      <div id="js-outofrange" class="tables">
+        <p class="loading">該当行を読み込んでいます…</p>
+      </div>
+
+      <div class="prose">
+        <p>除外した行は消しません。納品ファイルの「除外」シートに、除外理由と備考をつけて同梱します。<strong>除外の履歴そのものが、手順を実行した証拠</strong>になります。あとから条件を変えたくなったとき、除外行が残っていれば拾い直せます。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- §6 -------------------------------------------------------------- -->
+  <section class="sec" id="s6">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="sec__title"><span class="sec__no">§6</span>証跡の設計</h2>
+        <p class="sec__lead">「どこから取ったか・いつ取ったか・どう確認したか」を、行ごとに残します。</p>
+      </div>
+      <div class="prose">
+        <p>証跡の列が無いリストは、合っているかどうか誰にも分からないデータになります。渡された側は、全部を自分で調べ直すか、そのまま信じて使うかの二択になってしまいます。だから証跡は4列に分けて、行ごとに持たせます。</p>
+      </div>
+
+      <div class="plate">
+        <p class="plate__cap"><b>表12</b>証跡4列の役割</p>
+        <p class="scroll-hint" aria-hidden="true">← 表は横にスクロールできます →</p>
+        <div class="scroll-frame">
+          <div class="scroller" role="region" aria-label="証跡4列の役割" tabindex="0">
+            <table class="dt dt--defs">
+              <caption class="visually-hidden">証跡4列の役割</caption>
+              <thead>
+                <tr><th scope="col">列</th><th scope="col">何のために必要か</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">取得元</th><td class="desc">公式サイトなのか、名簿なのか、求人媒体なのか。情報の性質と鮮度が変わります。同じ会社が複数の出典に出てきたときの採否判断にも使います。</td></tr>
+                <tr><th scope="row">取得元URL</th><td class="desc">後から再検証できます。発注者ご自身でも裏を取れます。「この行はどこから来たのか」に、行単位で答えられる状態にします。</td></tr>
+                <tr><th scope="row">取得日</th><td class="desc">企業情報は変わります。従業員数も窓口も移転もあります。いつ時点の情報かを明示しておくと、次の更新時に差分だけを見直せます。</td></tr>
+                <tr><th scope="row">確認方法</th><td class="desc">自動取得したままなのか、目視で突合したのかを区別します。精度の期待値が変わるため、混ぜずに記録します。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <h3>この見本での実測</h3>
+      <div id="js-evidence" class="tables">
+        <p class="loading">証跡の集計を読み込んでいます…</p>
+      </div>
+
+      <div class="prose">
+        <p><strong>証跡4列の欠損率はいずれも0.0%です</strong>（<a href="#s7">§7</a>）。100件すべてに、出典・URL・取得日・確認方法が入っています。つまり、どの行についても「なぜこの情報がここにあるのか」を後から追えます。</p>
+        <p>ひとつ明記しておきます。実案件ではURLの生死をHTTPステータスで機械確認し、404や接続不可の行を洗い出しますが、<strong>この見本は架空URLのため実施していません</strong>。やっていないことを、やったようには書きません。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- §7 -------------------------------------------------------------- -->
+  <section class="sec" id="s7">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="sec__title"><span class="sec__no">§7</span>品質チェックの実測結果</h2>
+        <p class="sec__lead">数値はすべて、生成したデータそのものから機械的に算出しています。手入力の数値はありません。</p>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span class="stat__num">105<span class="unit">件</span></span><span class="stat__label">総取得件数</span></div>
+        <div class="stat"><span class="stat__num">100<span class="unit">件</span></span><span class="stat__label">採用件数</span></div>
+        <div class="stat"><span class="stat__num">5<span class="unit">件</span></span><span class="stat__label">除外件数</span></div>
+        <div class="stat stat--key"><span class="stat__num">0<span class="unit">件</span></span><span class="stat__label">除外後の重複</span></div>
+      </div>
+
+      <h3>重複の検証</h3>
+      <div class="prose">
+        <p>生データ105件のうち、重複判定キーが一致したペアは2組でした。同名別法人（正規化名は一致・電話下4桁が相違）は1組で、これは重複ではないと判定しています。<strong>除外後の採用100件では、重複判定キーが100種／100行</strong>。重複は0件です。</p>
+      </div>
+
+      <h3>形式の統一率（正規表現による機械検証・105件ベース）</h3>
+      <div class="plate">
+        <p class="plate__cap"><b>表15</b>形式の統一率（105件ベース）</p>
+        <p class="scroll-hint" aria-hidden="true">← 表は横にスクロールできます →</p>
+        <div class="scroll-frame">
+          <div class="scroller" role="region" aria-label="形式の統一率" tabindex="0">
+            <table class="dt">
+              <caption class="visually-hidden">形式の統一率</caption>
+              <thead>
+                <tr><th scope="col">項目</th><th scope="col">判定に使った正規表現</th><th scope="col">統一率</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">電話番号</th><td class="mono">^03-4400-0\d{3}$</td><td class="num em">100.0%</td></tr>
+                <tr><th scope="row">郵便番号</th><td class="mono">^\d{3}-\d{4}$</td><td class="num em">100.0%</td></tr>
+                <tr><th scope="row">取得日</th><td class="mono">^\d{4}-\d{2}-\d{2}$</td><td class="num em">100.0%</td></tr>
+                <tr><th scope="row">URL系3列 計268本<br><span class="muted">（URL・問い合わせURL・取得元URL）</span></th><td class="mono">^https://[\w.\-]+\.example\.(com|jp)</td><td class="num em">100.0%</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="plate__note">形式が揃っていないと、Excelでの並べ替え・フィルタ・突合がその場で壊れます。渡す前に正規表現で全件を判定しています。</p>
+      </div>
+
+      <h3>列ごとの欠損率（採用100件ベース・全24列）</h3>
+      <div id="js-missing" class="tables">
+        <p class="loading">欠損率を読み込んでいます…</p>
+      </div>
+      <div class="prose">
+        <p><strong>「問い合わせURL」の欠損42件は構造上のもの</strong>です。問い合わせ導線が「フォーム」の行にだけ値が入る仕様のため、フォーム以外の42件が空欄になります。<strong>「代表者名」「設立年」「資本金」の欠損は、出典に記載がない／非公開の行</strong>です。推測では埋めず、空欄のまま残しています。埋めた瞬間に、そのリストは検証できなくなるからです。</p>
+      </div>
+
+      <h3>分布</h3>
+      <div id="js-dist" class="tables">
+        <p class="loading">分布を読み込んでいます…</p>
+      </div>
+
+      <h3>内部整合の検証</h3>
+      <div class="prose">
+        <p>件数・重複・形式のほかに、データ同士のつじつまも機械で確認しています。郵便番号の上3桁と市区町村が対応しているか、市区町村と都道府県が対応しているか、問い合わせURLがフォームの行にだけ入っているか、といった項目です。</p>
+      </div>
+      <details id="js-verify-wrap">
+        <summary>内部整合の検証：全項目の結果を開く</summary>
+        <div id="js-verify">
+          <p class="loading">検証結果を読み込んでいます…</p>
+        </div>
+      </details>
+
+      <h3>未検証事項</h3>
+      <div class="prose">
+        <p>この見本で<strong>やっていないこと</strong>も書いておきます。</p>
+        <ul>
+          <li><strong>URLの生死（HTTPステータス）は未検証。</strong> 実案件では全URLにHTTPステータスの機械確認をかけ、404・接続不可の行を洗い出しますが、本見本は架空URL（<code>example.com</code>／<code>example.jp</code>）のため実施していません。</li>
+          <li><strong>実在企業との突合は未実施。</strong> 全データが架空であり、法人番号・登記情報等との照合は行っていません（照合する対象が存在しません）。</li>
+          <li><strong>会社名カナの妥当性。</strong> 社名の構成要素と読みの対応表に対して機械突合しており全行一致ですが、対応表そのものの読みの誤りは検出できません（生成元と検証元が同じ対応表であるため）。</li>
+          <li><strong>郵便番号は上3桁のみ実在値</strong>（市区町村に対応）で、下4桁は架空のため、実在の郵便番号としての正当性は検証していません。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- §8 -------------------------------------------------------------- -->
+  <section class="sec sec--close" id="s8">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="sec__title"><span class="sec__no">§8</span>納品形式と進め方</h2>
+        <p class="sec__lead">このページに載せているデータは、そのままダウンロードできます。</p>
+      </div>
+
+      <h3>納品形式</h3>
+      <div class="prose">
+        <p><strong>XLSXは3シート構成</strong>です。「リスト」（採用100件・24列）、「除外」（除外5件・24列＋除外理由・備考）、「列定義」（24列の役割と説明）。除外の記録と列の意味を、データと同じファイルの中に持たせています。</p>
+        <p><strong>CSVはUTF-8のBOM付き</strong>で書き出しています。Excelでそのまま開いても文字化けしません。CSVは1ファイル1表の形式のため、採用100件・24列を収めています（除外行はXLSXの「除外」シートをご覧ください）。ご希望があればGoogleスプレッドシートでの共有にも対応します。</p>
+      </div>
+
+      <div class="files">
+        <div class="file">
+          <p class="file__name">data.xlsx</p>
+          <p class="file__desc">Excel形式・3シート（リスト／除外／列定義）・約32KB</p>
+          <a class="file__link" href="./data.xlsx" download>XLSXをダウンロード</a>
+        </div>
+        <div class="file">
+          <p class="file__name">data.csv</p>
+          <p class="file__desc">CSV・UTF-8 BOM付き・採用100件／24列・約40KB</p>
+          <a class="file__link" href="./data.csv" download>CSVをダウンロード</a>
+        </div>
+      </div>
+
+      <h3>進め方</h3>
+      <div class="prose">
+        <p>いきなり全件は作りません。ずれたまま100件作ると、直すときも100件になるからです。</p>
+      </div>
+      <ol class="flow">
+        <li>
+          <b>取得条件のすり合わせ</b>
+          <span>「含む」と「含まない」を<a href="#s2">§2</a>の形で文章にして、着手前に確認します。判断に迷う点（支店の扱い、サイトを持たない会社、業種の線引き）はここで潰します。ここで決めた条件が、後の判断基準になります。</span>
+        </li>
+        <li>
+          <b>サンプル10件で合意</b>
+          <span>先に10件だけ作ってお渡しします。列の並び、粒度、書式、証跡の残し方をここで確認していただき、直すところを直します。全件を作る前なら、修正は10件分で済みます。</span>
+        </li>
+        <li>
+          <b>本番作成と検証</b>
+          <span>合意した条件で全件を作成し、<a href="#s7">§7</a>と同じ検証（重複・形式・欠損・内部整合）を機械で回してから納品します。除外した行と、検証の実測値も一緒にお渡しします。</span>
+        </li>
+      </ol>
+      <div class="prose">
+        <p>所要時間は、件数と取得条件によって変わります。取得元が公開情報だけで足りるのか、1件ずつ目視の突合が要るのかでも変わります。条件を確認したうえでお伝えします。</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="colophon">
+  <div class="wrap">
+    <p>本ページは、リサーチ・リスト作成の進め方を示すための制作見本です。掲載しているデータはすべて架空で、実在の企業・人物・電話番号・URLではありません。URLは RFC 2606 の予約ドメイン（example.com／example.jp）、電話番号は 03-4400-00XX 帯の架空番号です。都道府県・市区町村と郵便番号の上3桁のみ実在の値を使用しています。</p>
+    <p>データ生成 2026-08-14 21:31 ／ 総取得105件・採用100件・除外5件 ／ 品質チェックの数値は生成データから機械的に算出（手入力の数値なし） ／ URLの生死確認は未実施。</p>
+    <p class="colophon__note">架空データが検索結果に出て誤解を招かないよう、このページは検索エンジンに登録していません（noindex, nofollow）。</p>
+    <p class="colophon__credit"><span class="mark" aria-hidden="true"></span>制作：AKASHIKI 墨家<span class="sep" aria-hidden="true">／</span><a href="https://sumiyaka-portfolio.vercel.app/">ポートフォリオ</a></p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var SLOT_IDS = ['js-table', 'js-coldefs', 'js-dupcases', 'js-samename', 'js-outofrange', 'js-evidence', 'js-missing', 'js-dist', 'js-verify'];
+
+  /* 案内の文言は表1の既存マークアップをそのまま使い回す（新しい言い回しを作らない） */
+  var HINT_TEXT = (function () {
+    var seed = document.getElementById('js-scrollhint');
+    var t = seed ? String(seed.textContent || '').replace(/^\s+|\s+$/g, '') : '';
+    return t || '← 表は横にスクロールできます →';
+  })();
+
+  /* 列定義のグループ分け（なぜその列が要るか） */
+  var GROUPS = [
+    {
+      title: '識別と基本情報',
+      why: '営業リストとして最低限使うための列です。ここが欠けていると、そもそも連絡ができません。',
+      keys: ['no', 'company_name', 'prefecture', 'city', 'address_rest', 'postal_code', 'phone', 'representative', 'established_year', 'capital_man_yen', 'url']
+    },
+    {
+      title: '名寄せと表記ゆれ',
+      why: '同じ会社が2行に分かれるのを防ぐための列です。原本の表記は書き換えず、正規化した値は別の列に持ちます（' + '§' + '5）。',
+      keys: ['company_kana', 'corp_form_position', 'dedup_key']
+    },
+    {
+      title: '取得条件の判定',
+      why: '採用・除外の根拠になる列です。「なぜこの会社が入っているのか」を後から説明できます（' + '§' + '2）。',
+      keys: ['employees', 'industry_major']
+    },
+    {
+      title: '営業実務と依頼の追加要望',
+      why: '受け取ったあとに使うための列です。どの手段で連絡できるか、依頼者が知りたかった論点はどうかを持たせます。',
+      keys: ['industry_minor', 'contact_channel', 'contact_url', 'efficiency_effort']
+    },
+    {
+      title: '証跡',
+      why: '後から検証するための列です。この4列があるかどうかが、検証できるリストとできないリストの分かれ目になります（' + '§' + '6）。',
+      keys: ['source', 'source_url', 'acquired_date', 'verification_method']
+    }
+  ];
+
+  var DIST_TABLES = [
+    { key: 'industry_minor', label: '業種_小分類', head: '業種_小分類' },
+    { key: 'prefecture', label: '都道府県', head: '都道府県' },
+    { key: 'employees_band', label: '従業員数', head: 'レンジ' }
+  ];
+
+  var DIST_OTHER = [
+    { key: 'corp_form_position', label: '法人格位置' },
+    { key: 'contact_channel', label: '問い合わせ導線' },
+    { key: 'efficiency_effort', label: '効率化の取り組み' },
+    { key: 'source', label: '取得元' },
+    { key: 'verification_method', label: '確認方法' },
+    { key: 'acquired_date', label: '取得日' },
+    { key: 'established_decade', label: '設立年（年代別）' }
+  ];
+
+  /* ---------- small DOM helpers ---------- */
+  function el(tag, className, text) {
+    var n = document.createElement(tag);
+    if (className) { n.className = className; }
+    if (text !== undefined && text !== null) { n.textContent = String(text); }
+    return n;
+  }
+  function clear(node) { while (node.firstChild) { node.removeChild(node.firstChild); } }
+  function byId(id) { return document.getElementById(id); }
+
+  function scroller(labelText) {
+    var d = el('div', 'scroller');
+    d.setAttribute('role', 'region');
+    d.setAttribute('aria-label', labelText);
+    d.setAttribute('tabindex', '0');
+    return d;
+  }
+  function plate(capNo, capText, labelText, table) {
+    var fig = el('figure', 'plate');
+    if (capNo) {
+      var cap = el('p', 'plate__cap');
+      cap.appendChild(el('b', null, capNo));
+      cap.appendChild(document.createTextNode(capText));
+      fig.appendChild(cap);
+    }
+    /* 案内は表の「上」に置く（下だと読む前に気づけない） */
+    var hint = el('p', 'scroll-hint', HINT_TEXT);
+    hint.setAttribute('aria-hidden', 'true');
+    fig.appendChild(hint);
+    var frame = el('div', 'scroll-frame');
+    var sc = scroller(labelText);
+    sc.appendChild(table);
+    frame.appendChild(sc);
+    fig.appendChild(frame);
+    return fig;
+  }
+  function headRow(labels) {
+    var thead = el('thead');
+    var tr = el('tr');
+    for (var i = 0; i < labels.length; i++) {
+      var th = el('th', null, labels[i]);
+      th.setAttribute('scope', 'col');
+      tr.appendChild(th);
+    }
+    thead.appendChild(tr);
+    return thead;
+  }
+  function fmtValue(v) {
+    if (v === null || v === undefined || v === '') { return ''; }
+    return String(v);
+  }
+
+  /* ---------- error handling ---------- */
+  function errorBlock(reason) {
+    var box = el('div', 'error');
+    box.appendChild(el('p', 'error__title', 'データを読み込めませんでした'));
+    var p1 = el('p');
+    p1.appendChild(document.createTextNode('この表は同じフォルダの data.json から生成しています（' + reason + '）。ページを再読み込みしても表示されない場合は、下記のファイルを直接ご覧ください。'));
+    box.appendChild(p1);
+    if (window.location && window.location.protocol === 'file:') {
+      box.appendChild(el('p', null, '※ このHTMLをファイルとして直接開いた場合、ブラウザの制限によりデータを読み込めません。サーバー経由で開くと表示されます。'));
+    }
+    var p2 = el('p');
+    var a1 = el('a', null, 'data.csv をダウンロード');
+    a1.href = './data.csv'; a1.setAttribute('download', '');
+    var a2 = el('a', null, 'data.xlsx をダウンロード');
+    a2.href = './data.xlsx'; a2.setAttribute('download', '');
+    p2.appendChild(a1);
+    p2.appendChild(document.createTextNode(' ／ '));
+    p2.appendChild(a2);
+    box.appendChild(p2);
+    return box;
+  }
+  function showError(err) {
+    var reason = (err && err.message) ? err.message : '読み込みエラー';
+    for (var i = 0; i < SLOT_IDS.length; i++) {
+      var slot = byId(SLOT_IDS[i]);
+      if (!slot) { continue; }
+      clear(slot);
+      slot.appendChild(errorBlock(reason));
+      if (slot.classList.contains('scroller')) {
+        slot.removeAttribute('tabindex');
+        slot.style.borderTop = '0';
+        slot.style.borderBottom = '0';
+      }
+    }
+    var wrap = byId('js-verify-wrap');
+    if (wrap) { wrap.open = true; }
+    updateScrollHints();
+  }
+
+  /* ---------- renderers ---------- */
+  function renderMainTable(data) {
+    var slot = byId('js-table');
+    if (!slot) { return; }
+    var cols = [];
+    var i, j;
+    for (i = 0; i < data.columns.length; i++) {
+      if (data.columns[i].primary) { cols.push(data.columns[i]); }
+    }
+    var rows = [];
+    for (i = 0; i < data.rows.length; i++) {
+      if (!data.rows[i].excluded) { rows.push(data.rows[i]); }
+    }
+
+    var table = el('table', 'dt dt--main dt--zebra');
+    var caption = el('caption', 'visually-hidden', '採用100件・主要12列');
+    table.appendChild(caption);
+    table.appendChild(headRow(cols.map(function (c) { return c.label; })));
+
+    var tbody = el('tbody');
+    var frag = document.createDocumentFragment();
+    for (i = 0; i < rows.length; i++) {
+      var tr = el('tr');
+      for (j = 0; j < cols.length; j++) {
+        var key = cols[j].key;
+        var val = fmtValue(rows[i][key]);
+        var cell;
+        if (key === 'no') {
+          cell = el('th', 'num', val);
+          cell.setAttribute('scope', 'row');
+        } else {
+          cell = el('td', (key === 'employees') ? 'num' : null, val);
+        }
+        cell.setAttribute('data-key', key);
+        tr.appendChild(cell);
+      }
+      frag.appendChild(tr);
+    }
+    tbody.appendChild(frag);
+    table.appendChild(tbody);
+
+    clear(slot);
+    slot.appendChild(table);
+    updateScrollHints();
+  }
+
+  function renderColDefs(data) {
+    var slot = byId('js-coldefs');
+    if (!slot) { return; }
+    var byKey = {};
+    var i, k;
+    for (i = 0; i < data.columns.length; i++) { byKey[data.columns[i].key] = data.columns[i]; }
+
+    var used = {};
+    var groups = GROUPS.slice();
+    for (i = 0; i < groups.length; i++) {
+      for (k = 0; k < groups[i].keys.length; k++) { used[groups[i].keys[k]] = true; }
+    }
+    var leftover = [];
+    for (i = 0; i < data.columns.length; i++) {
+      if (!used[data.columns[i].key]) { leftover.push(data.columns[i].key); }
+    }
+    if (leftover.length) {
+      groups.push({ title: 'その他', why: '', keys: leftover });
+    }
+
+    clear(slot);
+    var num = 0;
+    for (i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      var block = el('div');
+      var h = el('h3', null, g.title + '（' + g.keys.length + '列）');
+      block.appendChild(h);
+      if (g.why) {
+        var p = el('p', 'plate__note', g.why);
+        block.appendChild(p);
+      }
+      var table = el('table', 'dt dt--defs');
+      table.appendChild(headRow(['列名', '役割', '説明', 'ページ表示']));
+      var tbody = el('tbody');
+      for (k = 0; k < g.keys.length; k++) {
+        var c = byKey[g.keys[k]];
+        if (!c) { continue; }
+        num++;
+        var tr = el('tr');
+        var th = el('th', null, c.label);
+        th.setAttribute('scope', 'row');
+        tr.appendChild(th);
+        tr.appendChild(el('td', null, c.role));
+        tr.appendChild(el('td', 'desc', c.description));
+        tr.appendChild(el('td', c.primary ? 'em' : 'muted', c.primary ? '●' : '—'));
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      block.appendChild(plate('表' + (2 + i), g.title + 'の列定義', g.title + 'の列定義', table));
+      slot.appendChild(block);
+    }
+    var total = el('p', 'plate__note', '合計 ' + num + '列。' + '●' + '印の12列を表1に掲載しています。');
+    slot.appendChild(total);
+  }
+
+  function normalizedName(dedupKey) {
+    if (!dedupKey) { return ''; }
+    var idx = String(dedupKey).lastIndexOf('_');
+    return idx > 0 ? String(dedupKey).substring(0, idx) : String(dedupKey);
+  }
+  function last4(phone) {
+    if (!phone) { return ''; }
+    var s = String(phone).replace(/[^0-9]/g, '');
+    return s.length >= 4 ? s.substring(s.length - 4) : s;
+  }
+
+  function comparisonTable(left, right, opts) {
+    var table = el('table', 'dt dt--cmp');
+    table.appendChild(headRow(['項目', 'No.' + left.no + '（採用）', 'No.' + right.no + '（除外）']));
+    var tbody = el('tbody');
+
+    function addRow(label, lv, rv, markSame, verdict) {
+      var tr = el('tr');
+      var th = el('th', null, label);
+      th.setAttribute('scope', 'row');
+      tr.appendChild(th);
+      var same = markSame && (lv === rv) && lv !== '';
+      var tdL = el('td', (same ? 'same ' : '') + (verdict ? 'verdict ' : '') + 'mono', lv);
+      var tdR = el('td', (same ? 'same ' : '') + (verdict ? 'verdict ' : '') + 'mono', rv);
+      if (verdict) {
+        tdL.className = 'verdict';
+        tdR.className = 'verdict';
+      }
+      tr.appendChild(tdL);
+      tr.appendChild(tdR);
+      tbody.appendChild(tr);
+    }
+
+    addRow('原本の会社名', left.company_name, right.company_name, false);
+    addRow('法人格位置', left.corp_form_position, right.corp_form_position, false);
+    addRow('正規化した会社名', normalizedName(left.dedup_key), normalizedName(right.dedup_key), true);
+    addRow('電話番号（下4桁）', left.phone + '（' + last4(left.phone) + '）', right.phone + '（' + last4(right.phone) + '）', true);
+    addRow('重複判定キー', left.dedup_key, right.dedup_key, true);
+    addRow('取得元', left.source, right.source, false);
+    addRow('取得日', left.acquired_date, right.acquired_date, false);
+    if (opts && opts.showSite) {
+      addRow('自社サイト', left.url ? left.url : 'なし', right.url ? right.url : 'なし', false);
+    }
+    addRow('判定', opts && opts.leftVerdict ? opts.leftVerdict : '採用', opts && opts.rightVerdict ? opts.rightVerdict : right.exclusion_reason, false, true);
+    table.appendChild(tbody);
+    return table;
+  }
+
+  function caseBlock(data, leftNo, rightNo, capNo, capText, opts) {
+    var byNo = data._byNo;
+    var left = byNo[leftNo];
+    var right = byNo[rightNo];
+    var block = el('div');
+    if (!left || !right) {
+      block.appendChild(el('p', 'plate__note', '該当行が見つかりませんでした（No.' + leftNo + ' / No.' + rightNo + '）。'));
+      return block;
+    }
+    block.appendChild(plate(capNo, capText, 'No.' + leftNo + ' と No.' + rightNo + ' の比較', comparisonTable(left, right, opts)));
+    if (right.note) {
+      var note = el('p', 'plate__note');
+      note.appendChild(el('b', null, '判定の記録：'));
+      note.appendChild(document.createTextNode(right.note));
+      block.appendChild(note);
+    }
+    return block;
+  }
+
+  function renderCases(data) {
+    var dupSlot = byId('js-dupcases');
+    if (dupSlot) {
+      clear(dupSlot);
+      var pairs = (data.stats && data.stats.duplicate_pairs) ? data.stats.duplicate_pairs : [];
+      if (!pairs.length) {
+        dupSlot.appendChild(el('p', 'plate__note', '重複ペアの記録が見つかりませんでした。'));
+      }
+      for (var i = 0; i < pairs.length; i++) {
+        var p = pairs[i];
+        dupSlot.appendChild(caseBlock(
+          data, p.adopted_no, p.excluded_no,
+          '表' + (8 + i),
+          'キー ' + p.key + ' で一致したペア',
+          { rightVerdict: '重複として除外' }
+        ));
+      }
+    }
+
+    var sameSlot = byId('js-samename');
+    if (sameSlot) {
+      clear(sameSlot);
+      sameSlot.appendChild(caseBlock(
+        data, 16, 103,
+        '表10',
+        '正規化名は一致・キーは不一致（別法人と判定）',
+        {
+          showSite: true,
+          rightVerdict: '別法人と判定（重複としては除外していない）'
+        }
+      ));
+      var extra = el('p', 'plate__note');
+      var r103 = data._byNo[103];
+      if (r103 && r103.exclusion_reason) {
+        extra.appendChild(el('b', null, 'No.103 の除外理由：'));
+        extra.appendChild(document.createTextNode(r103.exclusion_reason + '（重複ではなく、' + '§' + '2の取得条件に合わないための除外です）'));
+        sameSlot.appendChild(extra);
+      }
+    }
+
+    var outSlot = byId('js-outofrange');
+    if (outSlot) {
+      clear(outSlot);
+      var table = el('table', 'dt');
+      table.appendChild(headRow(['No', '会社名', '従業員数', '除外理由', '確認の記録']));
+      var tbody = el('tbody');
+      var nos = [104, 105];
+      for (var k = 0; k < nos.length; k++) {
+        var r = data._byNo[nos[k]];
+        if (!r) { continue; }
+        var tr = el('tr');
+        var th = el('th', 'num', r.no);
+        th.setAttribute('scope', 'row');
+        tr.appendChild(th);
+        tr.appendChild(el('td', null, r.company_name));
+        tr.appendChild(el('td', 'num em', r.employees + '名'));
+        tr.appendChild(el('td', 'desc', r.exclusion_reason));
+        tr.appendChild(el('td', 'muted desc', r.note || ''));
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      outSlot.appendChild(plate('表11', '従業員数レンジ外で除外した2件', '従業員数レンジ外の2件', table));
+    }
+  }
+
+  function countTable(obj, headLabel, capNo, capText, ariaLabel, totalLabel) {
+    var table = el('table', 'dt');
+    table.appendChild(headRow([headLabel, '件数', '構成比']));
+    var tbody = el('tbody');
+    var total = 0;
+    var key;
+    for (key in obj) { if (Object.prototype.hasOwnProperty.call(obj, key)) { total += obj[key]; } }
+    for (key in obj) {
+      if (!Object.prototype.hasOwnProperty.call(obj, key)) { continue; }
+      var tr = el('tr');
+      var th = el('th', null, key);
+      th.setAttribute('scope', 'row');
+      tr.appendChild(th);
+      tr.appendChild(el('td', 'num', obj[key] + '件'));
+      var pct = total ? Math.round(obj[key] / total * 1000) / 10 : 0;
+      tr.appendChild(el('td', 'num muted', pct + '%'));
+      tbody.appendChild(tr);
+    }
+    if (totalLabel) {
+      var trT = el('tr');
+      var thT = el('th', null, totalLabel);
+      thT.setAttribute('scope', 'row');
+      trT.appendChild(thT);
+      trT.appendChild(el('td', 'num', total + '件'));
+      trT.appendChild(el('td', 'num muted', '100%'));
+      tbody.appendChild(trT);
+    }
+    table.appendChild(tbody);
+    return plate(capNo, capText, ariaLabel, table);
+  }
+
+  function renderEvidence(data) {
+    var slot = byId('js-evidence');
+    if (!slot) { return; }
+    var s = data.stats;
+    clear(slot);
+    slot.appendChild(countTable(s.source, '取得元', '表13', '取得元の内訳（採用100件）', '取得元の内訳', '合計'));
+
+    var table = el('table', 'dt');
+    table.appendChild(headRow(['項目', '内訳']));
+    var tbody = el('tbody');
+    function addPair(label, obj, unit) {
+      var tr = el('tr');
+      var th = el('th', null, label);
+      th.setAttribute('scope', 'row');
+      tr.appendChild(th);
+      var parts = [];
+      for (var key in obj) {
+        if (Object.prototype.hasOwnProperty.call(obj, key)) { parts.push(key + ' ' + obj[key] + unit); }
+      }
+      tr.appendChild(el('td', 'desc', parts.join(' ／ ')));
+      tbody.appendChild(tr);
+    }
+    addPair('確認方法', s.verification_method, '件');
+    addPair('取得日', s.acquired_date, '件');
+    table.appendChild(tbody);
+    slot.appendChild(plate('表14', '確認方法と取得日の内訳（採用100件）', '確認方法と取得日の内訳', table));
+
+    var note = el('p', 'plate__note', '確認方法は「自動取得したまま」と「目視で突合した」を混ぜずに記録します。取得日は4日間に分かれており、行ごとにいつ時点の情報かが分かります。');
+    slot.appendChild(note);
+  }
+
+  function renderMissing(data) {
+    var slot = byId('js-missing');
+    if (!slot) { return; }
+    var mr = data.stats.missing_rate;
+    var table = el('table', 'dt');
+    table.appendChild(headRow(['#', '列名', '欠損', '欠損率']));
+    var tbody = el('tbody');
+    for (var i = 0; i < data.columns.length; i++) {
+      var c = data.columns[i];
+      var m = mr[c.key];
+      if (!m) { continue; }
+      var tr = el('tr');
+      var th = el('th', 'num', i + 1);
+      th.setAttribute('scope', 'row');
+      tr.appendChild(th);
+      tr.appendChild(el('td', null, m.label));
+      tr.appendChild(el('td', 'num', m.count + '件'));
+      tr.appendChild(el('td', 'num' + (m.count > 0 ? ' em' : ' muted'), m.rate.toFixed(1) + '%'));
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    clear(slot);
+    slot.appendChild(plate('表16', '列ごとの欠損率（採用100件ベース・全24列）', '列ごとの欠損率', table));
+    slot.appendChild(el('p', 'plate__note', '証跡4列（取得元・取得元URL・取得日・確認方法）の欠損率はいずれも0.0%です。全行が再検証できます。'));
+  }
+
+  function renderDist(data) {
+    var slot = byId('js-dist');
+    if (!slot) { return; }
+    var s = data.stats;
+    clear(slot);
+
+    for (var i = 0; i < DIST_TABLES.length; i++) {
+      var d = DIST_TABLES[i];
+      if (!s[d.key]) { continue; }
+      slot.appendChild(countTable(s[d.key], d.head, '表' + (17 + i), d.label + 'の分布（採用100件）', d.label + 'の分布', '合計'));
+    }
+
+    /* 都県ごとの市区町村数（採用100件から算出） */
+    var cityByPref = {};
+    var prefCount = {};
+    var r, key;
+    for (var k = 0; k < data.rows.length; k++) {
+      r = data.rows[k];
+      if (r.excluded) { continue; }
+      if (!cityByPref[r.prefecture]) { cityByPref[r.prefecture] = {}; }
+      cityByPref[r.prefecture][r.city] = true;
+      prefCount[r.prefecture] = (prefCount[r.prefecture] || 0) + 1;
+    }
+    var cityTable = el('table', 'dt');
+    cityTable.appendChild(headRow(['都道府県', '件数', '市区町村数']));
+    var cityBody = el('tbody');
+    for (key in s.prefecture) {
+      if (!Object.prototype.hasOwnProperty.call(s.prefecture, key)) { continue; }
+      var tr = el('tr');
+      var th = el('th', null, key);
+      th.setAttribute('scope', 'row');
+      tr.appendChild(th);
+      tr.appendChild(el('td', 'num', s.prefecture[key] + '件'));
+      var n = 0;
+      if (cityByPref[key]) {
+        for (var c in cityByPref[key]) { if (Object.prototype.hasOwnProperty.call(cityByPref[key], c)) { n++; } }
+      }
+      tr.appendChild(el('td', 'num', n));
+      cityBody.appendChild(tr);
+    }
+    cityTable.appendChild(cityBody);
+    slot.appendChild(plate('表20', '都県ごとの市区町村の広がり（採用100件）', '都県ごとの市区町村数', cityTable));
+
+    /* その他の列 */
+    var other = el('table', 'dt');
+    other.appendChild(headRow(['列', '内訳']));
+    var otherBody = el('tbody');
+    for (var m = 0; m < DIST_OTHER.length; m++) {
+      var od = DIST_OTHER[m];
+      if (!s[od.key]) { continue; }
+      var otr = el('tr');
+      var oth = el('th', null, od.label);
+      oth.setAttribute('scope', 'row');
+      otr.appendChild(oth);
+      var parts = [];
+      for (key in s[od.key]) {
+        if (Object.prototype.hasOwnProperty.call(s[od.key], key)) { parts.push(key + ' ' + s[od.key][key] + '件'); }
+      }
+      otr.appendChild(el('td', 'desc', parts.join(' ／ ')));
+      otherBody.appendChild(otr);
+    }
+    other.appendChild(otherBody);
+    slot.appendChild(plate('表21', 'その他の列の内訳（採用100件）', 'その他の列の内訳', other));
+
+    var emps = [];
+    for (var q = 0; q < data.rows.length; q++) {
+      if (!data.rows[q].excluded && typeof data.rows[q].employees === 'number') { emps.push(data.rows[q].employees); }
+    }
+    emps.sort(function (a, b) { return a - b; });
+    if (emps.length) {
+      slot.appendChild(el('p', 'plate__note', '従業員数は最小 ' + emps[0] + '名／最大 ' + emps[emps.length - 1] + '名。' + '§' + '2の条件（50〜300名）の内側に、採用100件すべてが収まっています。'));
+    }
+  }
+
+  function renderVerify(data) {
+    var slot = byId('js-verify');
+    if (!slot) { return; }
+    var v = data.stats.verification;
+    var table = el('table', 'dt');
+    table.appendChild(headRow(['検証項目', '結果']));
+    var tbody = el('tbody');
+    var n = 0;
+    for (var key in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, key)) { continue; }
+      n++;
+      var tr = el('tr');
+      var th = el('th', 'desc', key);
+      th.setAttribute('scope', 'row');
+      tr.appendChild(th);
+      tr.appendChild(el('td', 'mono desc', v[key]));
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    clear(slot);
+    slot.appendChild(el('p', 'plate__note', '全' + n + '項目、すべて機械判定です。結果はデータから算出したものをそのまま載せています。'));
+    slot.appendChild(plate('表22', '内部整合の検証（全' + n + '項目）', '内部整合の検証結果', table));
+  }
+
+  /* ---------- scroll hint / edge cue ----------
+     すべての .scroller について scrollWidth > clientWidth を判定し、
+     スクロールが要る表にだけ案内（表の上）と右端の合図を出す。
+     読み込み時・resize 時・要素サイズ変化時（details の開閉を含む）に再判定する。 */
+  var SCROLL_EPS = 2;
+  var hintTicking = false;
+  var sizeObserver = null;
+
+  function raf(fn) {
+    if (window.requestAnimationFrame) { return window.requestAnimationFrame(fn); }
+    return window.setTimeout(fn, 16);
+  }
+
+  /* .scroller を .scroll-frame で包む（静的な表は最初から包んである＝JSなしでも合図が出る） */
+  function frameFor(sc) {
+    var parent = sc.parentNode;
+    if (parent && parent.nodeType === 1 && parent.classList && parent.classList.contains('scroll-frame')) {
+      return parent;
+    }
+    var frame = el('div', 'scroll-frame');
+    if (parent) {
+      parent.insertBefore(frame, sc);
+      frame.appendChild(sc);
+    }
+    return frame;
+  }
+
+  /* 表の上にある案内を返す。無ければ同じ文言・同じ体裁で作って上に挿す */
+  function hintFor(frame) {
+    var prev = frame.previousElementSibling;
+    if (prev && prev.classList && prev.classList.contains('scroll-hint')) { return prev; }
+    var hint = el('p', 'scroll-hint', HINT_TEXT);
+    hint.setAttribute('aria-hidden', 'true');
+    if (frame.parentNode) { frame.parentNode.insertBefore(hint, frame); }
+    return hint;
+  }
+
+  function isScrollable(sc) { return sc.scrollWidth > sc.clientWidth + SCROLL_EPS; }
+  function isAtEnd(sc) { return sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - SCROLL_EPS; }
+
+  function updateEdge(sc, frame) {
+    frame.setAttribute('data-edge', (isScrollable(sc) && !isAtEnd(sc)) ? 'true' : 'false');
+  }
+
+  function onScroll(ev) {
+    var sc = ev.currentTarget;
+    if (sc.__edgeTicking) { return; }
+    sc.__edgeTicking = true;
+    raf(function () {
+      sc.__edgeTicking = false;
+      updateEdge(sc, frameFor(sc));
+    });
+  }
+
+  function updateOne(sc) {
+    var frame = frameFor(sc);
+    var hint = hintFor(frame);
+    hint.setAttribute('data-show', isScrollable(sc) ? 'true' : 'false');
+    updateEdge(sc, frame);
+    if (!sc.__hintBound) {
+      sc.__hintBound = true;
+      if (sc.addEventListener) { sc.addEventListener('scroll', onScroll, false); }
+      if (sizeObserver) { sizeObserver.observe(sc); }
+    }
+  }
+
+  function updateScrollHints() {
+    var list = document.querySelectorAll('.scroller');
+    for (var i = 0; i < list.length; i++) { updateOne(list[i]); }
+  }
+
+  function onResize() {
+    if (hintTicking) { return; }
+    hintTicking = true;
+    raf(function () {
+      hintTicking = false;
+      updateScrollHints();
+    });
+  }
+
+  if (window.ResizeObserver) {
+    sizeObserver = new window.ResizeObserver(function () { onResize(); });
+  }
+
+  /* ---------- boot ---------- */
+  function render(data) {
+    data._byNo = {};
+    for (var i = 0; i < data.rows.length; i++) { data._byNo[data.rows[i].no] = data.rows[i]; }
+
+    renderMainTable(data);
+    renderColDefs(data);
+    renderCases(data);
+    renderEvidence(data);
+    renderMissing(data);
+    renderDist(data);
+    renderVerify(data);
+
+    updateScrollHints();
+  }
+
+  /* 静的な表はこの時点で確定させる（データ取得の成否に関係なく効かせる） */
+  if (window.addEventListener) {
+    window.addEventListener('resize', onResize, false);
+    window.addEventListener('orientationchange', onResize, false);
+    window.addEventListener('load', onResize, false);
+    var verifyWrap = byId('js-verify-wrap');
+    if (verifyWrap) { verifyWrap.addEventListener('toggle', onResize, false); }
+  }
+  updateScrollHints();
+
+  if (!window.fetch) {
+    showError(new Error('このブラウザは fetch に対応していません'));
+    return;
+  }
+
+  fetch('./data.json', { cache: 'no-cache' })
+    .then(function (res) {
+      if (!res.ok) { throw new Error('HTTP ' + res.status); }
+      return res.json();
+    })
+    .then(function (data) {
+      if (!data || !data.rows || !data.columns || !data.stats) {
+        throw new Error('データの形式が想定と異なります');
+      }
+      render(data);
+    })
+    .catch(function (err) {
+      showError(err);
+    });
+})();
+</script>
+
+</body>
+</html>

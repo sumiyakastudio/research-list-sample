@@ -230,6 +230,14 @@ h3 .h3__mark{ color: var(--color-accent); font-family: var(--font-mono); font-si
 .notice p{ font-size: var(--text-sm); line-height: 1.8; margin-bottom: var(--space-xs); }
 .notice p:last-child{ margin-bottom: var(--space-sm); }
 
+/* 題材が一例であることの一言。上の注意書きと混ざらないよう細い罫で切り、
+   §8 の対比表へ送る（ここまでで離脱する読者にも届かせるため）。 */
+.notice__scope{
+  border-top: var(--rule-hair) solid var(--color-rule-strong);
+  padding-top: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+
 .error{
   border: var(--rule-hair) solid var(--color-accent);
   background: var(--color-accent-wash);
@@ -416,6 +424,22 @@ h3 .h3__mark{ color: var(--color-accent); font-family: var(--font-mono); font-si
 .dt--cmp td{ vertical-align: top; max-width: 18rem; overflow-wrap: anywhere; }
 .dt--cmp .same{ background: var(--color-paper-3); }
 .dt--cmp .verdict{ font-weight: 700; }
+
+/* 見本と実案件の対比（§8）。比較表の体裁を踏襲しつつ、文の長い列は
+   幅の上限を外して読める行長にする（狭い画面では他の表と同じく横スクロール）。 */
+.dt--scope th[scope="row"]{ width: 5.5rem; }
+.dt--scope td{
+  max-width: none;
+  min-width: 13rem;
+  overflow-wrap: normal;
+  /* 最終行に「す。」だけが落ちるのを避ける（.dt .desc と同じ扱い）。
+     非対応エンジンは無視＝従来どおりの折り返しになり、崩れは起きない。 */
+  text-wrap: pretty;
+}
+.dt--scope td.sample{ min-width: 0; white-space: nowrap; color: var(--color-muted); }
+
+/* 見出しへ直接飛んできたときに、上の罫へ食い込ませない */
+.anchored{ scroll-margin-top: var(--space-md); }
 
 .tables{ display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); }
 .tables > *{ min-width: 0; }
@@ -686,6 +710,7 @@ details > *:not(summary){ margin-bottom: var(--space-md); }
       <p>このページに掲載しているデータは、すべて制作見本のために作成した<strong>架空</strong>のものです。会社名・代表者名・番地以降・電話番号・取得元の媒体名は実在しません。URLは RFC 2606 で予約されたドメイン（<code>example.com</code>／<code>example.jp</code>）、電話番号は <code>03-4400-00XX</code> 帯の架空番号を使用しています。実在の企業・団体とは関係ありません。</p>
       <p>都道府県・市区町村と、郵便番号の上3桁だけは実在の値を使っています（架空の会社と結び付いても実害がないため）。</p>
       <p>ご覧いただきたいのはデータの中身ではなく、<strong>どう取得条件を決め、どう重複を落とし、どう検証したか</strong>という手順のほうです。実案件でも、扱うデータが実在するだけで、手順はこのページのとおりです。</p>
+      <p class="notice__scope">題材も一例です。<strong>業種・地域・件数・項目は、ご依頼に合わせて設計します</strong><span class="nb">（<a href="#s8-scope">§8「この見本と、実案件の関係」</a>）。</span></p>
     </aside>
 
     <p class="lede">リストの良し悪しは、受け取った瞬間には分かりません。分かるのは、使い始めてからです。だからこの見本では、<strong>後から検証できる形で渡すこと</strong>を設計の中心に置いています。首都圏の製造業100社という架空の依頼を題材に、条件の決め方から検証の実測値まで、実際のデータと一緒に並べました。</p>
@@ -1055,6 +1080,51 @@ details > *:not(summary){ margin-bottom: var(--space-md); }
       </ol>
       <div class="prose">
         <p>所要時間は、件数と取得条件によって変わります。取得元が公開情報だけで足りるのか、1件ずつ目視の突合が要るのかでも変わります。条件を確認したうえでお伝えします。</p>
+      </div>
+
+      <h3 class="anchored" id="s8-scope">この見本と、実案件の関係</h3>
+      <div class="prose">
+        <p>この見本では、首都圏の製造業100社という題材をひとつ選び、最後まで通しました。手順をお見せするために題材を固定しただけで、扱える範囲を示したものではありません。実際のご依頼では、次のように設計します。</p>
+      </div>
+      <div class="plate">
+        <p class="plate__cap"><b>表23</b>この見本と、実案件の対比</p>
+        <p class="scroll-hint" aria-hidden="true">← 表は横にスクロールできます →</p>
+        <div class="scroll-frame">
+          <div class="scroller" role="region" aria-label="この見本と実案件の対比" tabindex="0">
+            <table class="dt dt--cmp dt--scope">
+              <caption class="visually-hidden">この見本と、実案件の対比</caption>
+              <thead>
+                <tr><th scope="col">項目</th><th scope="col">この見本では</th><th scope="col">実案件では</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">題材</th>
+                  <td class="sample">首都圏の製造業</td>
+                  <td><strong>業種・地域は問いません。</strong>企業リスト、店舗・施設リスト、個人事業主、求人・媒体調査、競合調査などに対応します。</td>
+                </tr>
+                <tr>
+                  <th scope="row">件数</th>
+                  <td class="sample">100件</td>
+                  <td><strong>数十件から数千件まで。</strong>件数が増えるほど、重複除外と証跡の<span class="nb">設計が効いてきます。</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">項目</th>
+                  <td class="sample">24列</td>
+                  <td><strong>固定ではありません。</strong>必要な項目を伺って組み直します。</td>
+                </tr>
+                <tr>
+                  <th scope="row">納品形式</th>
+                  <td class="sample">XLSX・CSV</td>
+                  <td><strong>Googleスプレッドシートでの共有</strong>、指定テンプレートへの<span class="nb">流し込みにも対応します。</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="keydef">
+        <span class="keydef__formula"><span class="nb">取得条件の設計 →</span> <span class="nb">収集 →</span> <span class="nb">名寄せ・クレンジング →</span> <span class="nb">検証 →</span> <span class="nb">納品</span></span>
+        担当範囲は、この5工程すべてです。<strong>設計から納品まで、一人で通して対応します</strong>。工程の間で担当が変わらないため、着手前のすり合わせで決めた条件が、そのまま最後の検証まで届きます。
       </div>
     </div>
   </section>
